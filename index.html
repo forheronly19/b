@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>places i want to take you</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300;1,400&family=Lato:wght@300;400&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+ 
+  :root {
+    --navy: #060d1a;
+    --deep: #0a1628;
+    --mid: #0e2040;
+    --teal: #1a6b7a;
+    --aqua: #2eb8c8;
+    --glow: #4de0f0;
+    --foam: #a8e6ef;
+    --gold: #c8a96e;
+    --parchment: #f0e8d5;
+    --text: #d4eef5;
+  }
+ 
+  html, body {
+    width: 100%; height: 100%;
+    background: var(--navy);
+    color: var(--text);
+    font-family: 'Lato', sans-serif;
+    overflow: hidden;
+    cursor: default;
+  }
+ 
+  /* ── HEADER ── */
+  #header {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 20;
+    padding: 22px 36px 14px;
+    background: linear-gradient(to bottom, rgba(6,13,26,0.98) 60%, transparent);
+    display: flex; align-items: baseline; gap: 16px;
+  }
+  #header h1 {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: clamp(1.4rem, 3vw, 2rem);
+    font-weight: 300; font-style: italic;
+    color: var(--foam);
+    letter-spacing: 0.02em;
+  }
+  #header span {
+    font-size: 0.75rem; font-weight: 300;
+    color: rgba(168,230,239,0.45);
+    letter-spacing: 0.12em; text-transform: uppercase;
+  }
+ 
+  /* ── MAP CONTAINER ── */
+  #map-wrap {
+    position: fixed; inset: 0;
+    overflow: hidden;
+    cursor: grab;
+  }
+  #map-wrap.dragging { cursor: grabbing; }
+ 
+  #map-canvas {
+    position: absolute;
+    transform-origin: 0 0;
+    will-change: transform;
+  }
+ 
+  /* SVG map */
+  #world-svg {
+    display: block;
+    filter: drop-shadow(0 0 40px rgba(30,100,120,0.3));
+  }
+  #world-svg path {
+    fill: #0d2235;
+    stroke: rgba(46,184,200,0.18);
+    stroke-width: 0.5;
+    transition: fill 0.25s;
+  }
+ 
+  /* ocean background on SVG */
+  #ocean-rect {
+    fill: url(#oceanGrad);
+  }
+ 
+  /* ── PINS ── */
+  .pin-group {
+    position: absolute;
+    transform: translate(-50%, -100%);
+    cursor: pointer;
+    z-index: 5;
+  }
+  .pin-group:hover .pin-dot { transform: scale(1.3); box-shadow: 0 0 18px var(--glow); }
+  .pin-group:hover .pin-label { opacity: 1; transform: translateX(-50%) translateY(-2px); }
+ 
+  .pin-dot {
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, var(--glow), var(--aqua));
+    box-shadow: 0 0 8px var(--aqua), 0 0 20px rgba(46,184,200,0.4);
+    margin: 0 auto;
+    transition: transform 0.2s, box-shadow 0.2s;
+    animation: pulse 2.4s ease-in-out infinite;
+  }
+  .pin-stem {
+    width: 1.5px; height: 20px;
+    background: linear-gradient(to bottom, var(--aqua), transparent);
+    margin: 0 auto;
+  }
+  .pin-label {
+    position: absolute;
+    bottom: calc(100% + 4px);
+    left: 50%; transform: translateX(-50%);
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 0.72rem; font-style: italic;
+    color: var(--foam);
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity 0.2s, transform 0.2s;
+    pointer-events: none;
+    text-shadow: 0 0 12px rgba(6,13,26,0.9), 0 0 4px rgba(6,13,26,0.9);
+  }
+ 
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 0 6px var(--aqua), 0 0 14px rgba(46,184,200,0.3); }
+    50%       { box-shadow: 0 0 14px var(--glow), 0 0 30px rgba(77,224,240,0.5); }
+  }
+ 
+  /* ── MODAL ── */
+  #overlay {
+    position: fixed; inset: 0; z-index: 50;
+    background: rgba(3,8,18,0.75);
+    backdrop-filter: blur(6px);
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.35s;
+  }
+  #overlay.open { opacity: 1; pointer-events: all; }
+ 
+  #modal {
+    position: relative;
+    width: min(480px, 92vw);
+    background: linear-gradient(145deg, #0b1d30, #071220);
+    border: 1px solid rgba(46,184,200,0.25);
+    border-radius: 4px;
+    padding: 40px 36px 36px;
+    box-shadow: 0 0 60px rgba(0,0,0,0.7), inset 0 0 40px rgba(10,30,50,0.5);
+    transform: translateY(18px);
+    transition: transform 0.35s;
+  }
+  #overlay.open #modal { transform: translateY(0); }
+ 
+  /* corner accents */
+  #modal::before, #modal::after {
+    content: '';
+    position: absolute;
+    width: 20px; height: 20px;
+    border-color: var(--aqua);
+    border-style: solid;
+    opacity: 0.45;
+  }
+  #modal::before { top: 10px; left: 10px; border-width: 1px 0 0 1px; }
+  #modal::after  { bottom: 10px; right: 10px; border-width: 0 1px 1px 0; }
+ 
+  .modal-flag {
+    font-size: 2.2rem;
+    margin-bottom: 10px;
+    display: block;
+  }
+  .modal-city {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1.8rem; font-weight: 300; font-style: italic;
+    color: var(--foam);
+    margin-bottom: 3px;
+  }
+  .modal-country {
+    font-size: 0.68rem; font-weight: 300; letter-spacing: 0.18em;
+    text-transform: uppercase; color: rgba(168,230,239,0.4);
+    margin-bottom: 22px;
+  }
+  .modal-divider {
+    width: 40px; height: 1px;
+    background: linear-gradient(to right, var(--aqua), transparent);
+    margin-bottom: 18px;
+  }
+  .modal-note {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1.05rem; font-weight: 300; font-style: italic;
+    line-height: 1.75;
+    color: var(--parchment);
+    opacity: 0.88;
+  }
+  .modal-dream {
+    margin-top: 20px;
+    font-size: 0.72rem; letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--gold);
+    opacity: 0.7;
+  }
+ 
+  #close-btn {
+    position: absolute; top: 14px; right: 16px;
+    background: none; border: none; cursor: pointer;
+    color: rgba(168,230,239,0.35);
+    font-size: 1.1rem; line-height: 1;
+    transition: color 0.2s;
+  }
+  #close-btn:hover { color: var(--aqua); }
+ 
+  /* ── ZOOM CONTROLS ── */
+  #zoom-ctrl {
+    position: fixed; bottom: 28px; right: 24px; z-index: 20;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  #zoom-ctrl button {
+    width: 34px; height: 34px;
+    background: rgba(10,22,40,0.85);
+    border: 1px solid rgba(46,184,200,0.22);
+    border-radius: 3px;
+    color: var(--aqua); font-size: 1.1rem; cursor: pointer;
+    transition: background 0.2s, border-color 0.2s;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #zoom-ctrl button:hover { background: rgba(30,80,100,0.5); border-color: var(--aqua); }
+ 
+  /* ── HINT ── */
+  #hint {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+    font-size: 0.68rem; letter-spacing: 0.12em; text-transform: uppercase;
+    color: rgba(168,230,239,0.28);
+    z-index: 15;
+    animation: fadeHint 4s ease forwards;
+  }
+  @keyframes fadeHint {
+    0%   { opacity: 0; }
+    20%  { opacity: 1; }
+    75%  { opacity: 1; }
+    100% { opacity: 0; }
+  }
+ 
+  /* ── PARTICLES ── */
+  #particles { position: fixed; inset: 0; pointer-events: none; z-index: 1; }
+  .particle {
+    position: absolute; border-radius: 50%;
+    background: radial-gradient(circle, rgba(77,224,240,0.6), transparent 70%);
+    animation: drift linear infinite;
+  }
+  @keyframes drift {
+    0%   { transform: translateY(100vh) scale(0); opacity: 0; }
+    10%  { opacity: 1; }
+    90%  { opacity: 0.4; }
+    100% { transform: translateY(-10vh) scale(1.2); opacity: 0; }
+  }
+</style>
+</head>
+<body>
+ 
+<!-- header -->
+<div id="header">
+  <h1>places i want to take you</h1>
+  <span>a map of us</span>
+</div>
+ 
+<!-- particles -->
+<canvas id="particles"></canvas>
+ 
+<!-- map -->
+<div id="map-wrap">
+  <div id="map-canvas">
+    <!-- SVG world map -->
+    <svg id="world-svg" viewBox="0 0 1000 500" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <radialGradient id="oceanGrad" cx="50%" cy="50%" r="70%">
+          <stop offset="0%" stop-color="#091828"/>
+          <stop offset="100%" stop-color="#040c16"/>
+        </radialGradient>
+        <filter id="glow">
+          <feGaussianBlur stdDeviation="2" result="coloredBlur"/>
+          <feMerge><feMergeNode in="coloredBlur"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+      </defs>
+      <rect id="ocean-rect" width="1000" height="500"/>
+ 
+      <!-- Simplified continents -->
+      <!-- North America -->
+      <path d="M75,60 L85,55 L110,52 L140,48 L165,50 L185,58 L195,70 L200,85 L190,100 L185,120 L175,145 L165,165 L155,180 L148,200 L140,220 L130,235 L120,242 L108,245 L100,240 L90,230 L85,218 L80,200 L78,185 L72,168 L65,150 L60,130 L58,108 L62,88 L70,72 Z"/>
+      <!-- Greenland -->
+      <path d="M155,20 L175,15 L200,18 L210,28 L205,42 L190,48 L172,46 L158,38 L152,28 Z"/>
+      <!-- Central America -->
+      <path d="M130,235 L138,245 L142,258 L138,265 L130,262 L122,252 L120,242 Z"/>
+      <!-- South America -->
+      <path d="M138,265 L148,260 L162,268 L178,278 L192,295 L200,318 L202,342 L198,365 L190,385 L178,398 L165,405 L150,400 L138,390 L128,370 L122,348 L118,322 L118,298 L122,278 L130,268 Z"/>
+      <!-- Europe -->
+      <path d="M430,58 L445,52 L462,50 L475,55 L480,65 L475,75 L465,80 L470,90 L462,98 L450,100 L438,95 L428,88 L422,75 L425,65 Z"/>
+      <!-- Scandinavia -->
+      <path d="M448,28 L458,22 L468,25 L475,35 L472,48 L462,50 L450,46 L444,38 Z"/>
+      <!-- UK -->
+      <path d="M415,60 L422,55 L428,60 L426,70 L418,73 L412,68 Z"/>
+      <!-- Africa -->
+      <path d="M448,105 L462,100 L478,102 L492,110 L502,128 L508,150 L510,175 L508,200 L502,225 L492,248 L478,265 L462,275 L446,275 L430,265 L418,248 L410,225 L408,200 L410,175 L415,150 L422,128 L432,110 Z"/>
+      <!-- Asia -->
+      <path d="M480,48 L510,42 L545,38 L580,36 L615,38 L645,42 L672,50 L695,60 L710,72 L718,88 L715,105 L705,118 L692,128 L678,135 L662,138 L645,135 L628,128 L612,120 L595,115 L578,115 L562,118 L548,125 L535,130 L520,128 L506,120 L493,110 L482,98 L476,82 Z"/>
+      <!-- India -->
+      <path d="M578,115 L595,115 L608,122 L618,138 L622,155 L618,172 L608,185 L595,192 L582,188 L570,178 L564,162 L565,145 L572,130 Z"/>
+      <!-- Southeast Asia -->
+      <path d="M645,135 L662,138 L678,145 L690,158 L695,172 L688,185 L672,192 L655,190 L640,180 L632,165 L635,150 Z"/>
+      <!-- Japan -->
+      <path d="M710,88 L722,82 L730,88 L728,100 L718,105 L710,100 Z"/>
+      <!-- Australia -->
+      <path d="M695,285 L722,278 L748,280 L768,290 L778,308 L775,328 L762,345 L745,355 L725,358 L705,352 L688,338 L680,320 L682,302 Z"/>
+      <!-- New Zealand -->
+      <path d="M788,335 L795,328 L800,336 L796,348 L788,348 Z"/>
+    </svg>
+ 
+    <!-- Pins injected by JS -->
+  </div>
+</div>
+ 
+<!-- modal -->
+<div id="overlay">
+  <div id="modal">
+    <button id="close-btn">✕</button>
+    <span class="modal-flag" id="m-flag"></span>
+    <div class="modal-city" id="m-city"></div>
+    <div class="modal-country" id="m-country"></div>
+    <div class="modal-divider"></div>
+    <div class="modal-note" id="m-note"></div>
+    <div class="modal-dream" id="m-dream"></div>
+  </div>
+</div>
+ 
+<!-- zoom -->
+<div id="zoom-ctrl">
+  <button id="zoom-in">+</button>
+  <button id="zoom-out">−</button>
+</div>
+ 
+<!-- hint -->
+<div id="hint">tap a pin to open &nbsp;·&nbsp; drag to explore</div>
+ 
+<script>
+// ── PLACES DATA ──────────────────────────────────────────────────────────────
+const places = [
+  {
+    city: "Santorini",
+    country: "Greece",
+    flag: "🇬🇷",
+    x: 490, y: 105, // map coords (0–1000, 0–500)
+    note: "i want to watch the sun melt into the Aegean with you. we'd sit on a white terrace, feet dangling, too full of good food to move. you'd probably steal my dessert and i'd let you.",
+    dream: "sunset at Oia"
+  },
+  {
+    city: "Kyoto",
+    country: "Japan",
+    flag: "🇯🇵",
+    x: 720, y: 110,
+    note: "we'd walk through the bamboo forest when it's barely light out, before the tourists arrive. just the sound of it swaying. i think that quiet would feel like us at 3am, texting about nothing.",
+    dream: "arashiyama, early morning"
+  },
+  {
+    city: "Maldives",
+    country: "Indian Ocean",
+    flag: "🇲🇻",
+    x: 600, y: 205,
+    note: "you love the ocean more than anyone i know, so i have to take you somewhere the water is so clear you can see the floor from 20 feet up. we'd sleep with the windows open and fall asleep to waves.",
+    dream: "a glass floor bungalow, just us"
+  },
+  {
+    city: "Amalfi Coast",
+    country: "Italy",
+    flag: "🇮🇹",
+    x: 472, y: 100,
+    note: "narrow roads above the sea, lemon trees everywhere, and us completely lost without caring. we'd find a little restaurant with no menu and just eat whatever they brought out.",
+    dream: "getting happily lost"
+  },
+  {
+    city: "Reykjavik",
+    country: "Iceland",
+    flag: "🇮🇸",
+    x: 378, y: 45,
+    note: "to see the northern lights with you. i've imagined it a hundred times. you'd probably cry and then deny it and i'd keep it between us forever.",
+    dream: "northern lights, our secret"
+  },
+  {
+    city: "Bali",
+    country: "Indonesia",
+    flag: "🇮🇩",
+    x: 690, y: 240,
+    note: "rice terraces at golden hour, tiny temples on every corner, and motorbike rides through jungle roads. i want to see your face the first time you see something so beautiful it doesn't feel real.",
+    dream: "ubud, somewhere quiet"
+  },
+  {
+    city: "Cape Town",
+    country: "South Africa",
+    flag: "🇿🇦",
+    x: 470, y: 320,
+    note: "table mountain above the whole city, two oceans meeting at the tip of the continent. i'd want to hike up early and watch the city wake up below us while we're still cold and out of breath.",
+    dream: "two oceans, one view"
+  },
+  {
+    city: "Lisbon",
+    country: "Portugal",
+    flag: "🇵🇹",
+    x: 420, y: 90,
+    note: "cobblestone hills, fado music floating from somewhere below, and the Atlantic right there. it smells like the sea and old paper. i think you'd love it before you even knew why.",
+    dream: "alfama on a slow evening"
+  },
+  {
+    city: "Queenstown",
+    country: "New Zealand",
+    flag: "🇳🇿",
+    x: 800, y: 355,
+    note: "mountains that look painted. a lake so still you can't tell where the reflection ends. i don't know what we'd do there but i know we'd never want to leave.",
+    dream: "lake wakatipu, whenever"
+  },
+  {
+    city: "Goa",
+    country: "India",
+    flag: "🇮🇳",
+    x: 590, y: 162,
+    note: "because it's yours. i want you to show me a piece of your world. we'd eat on the beach at night, the kind of food you grew up with, and you'd tell me stories i've never heard.",
+    dream: "you showing me your world"
+  },
+];
+ 
+// ── MAP SETUP ─────────────────────────────────────────────────────────────────
+const wrap   = document.getElementById('map-wrap');
+const canvas = document.getElementById('map-canvas');
+const svg    = document.getElementById('world-svg');
+ 
+const BASE_W = 1000;
+const BASE_H = 500;
+ 
+let scale = 1;
+let tx = 0, ty = 0;
+let isDragging = false;
+let lastX, lastY;
+ 
+function getSVGRect() { return svg.getBoundingClientRect(); }
+ 
+function fitMap() {
+  const ww = window.innerWidth, wh = window.innerHeight;
+  const s = Math.max(ww / BASE_W, wh / BASE_H) * 1.05;
+  scale = s;
+  tx = (ww - BASE_W * s) / 2;
+  ty = (wh - BASE_H * s) / 2;
+  applyTransform();
+}
+ 
+function applyTransform() {
+  canvas.style.transform = `translate(${tx}px,${ty}px) scale(${scale})`;
+}
+ 
+fitMap();
+window.addEventListener('resize', fitMap);
+ 
+// set SVG size
+svg.setAttribute('width', BASE_W);
+svg.setAttribute('height', BASE_H);
+ 
+// ── PINS ──────────────────────────────────────────────────────────────────────
+places.forEach((p, i) => {
+  const g = document.createElement('div');
+  g.className = 'pin-group';
+  g.style.left = p.x + 'px';
+  g.style.top  = p.y + 'px';
+  g.innerHTML = `
+    <div class="pin-label">${p.city}</div>
+    <div class="pin-dot"></div>
+    <div class="pin-stem"></div>
+  `;
+  // stagger pulse
+  g.querySelector('.pin-dot').style.animationDelay = (i * 0.3) + 's';
+ 
+  g.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openModal(p);
+  });
+ 
+  canvas.appendChild(g);
+});
+ 
+// ── MODAL ─────────────────────────────────────────────────────────────────────
+const overlay = document.getElementById('overlay');
+document.getElementById('close-btn').addEventListener('click', closeModal);
+overlay.addEventListener('click', (e) => { if (e.target === overlay) closeModal(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+ 
+function openModal(p) {
+  document.getElementById('m-flag').textContent    = p.flag;
+  document.getElementById('m-city').textContent    = p.city;
+  document.getElementById('m-country').textContent = p.country;
+  document.getElementById('m-note').textContent    = p.note;
+  document.getElementById('m-dream').textContent   = p.dream;
+  overlay.classList.add('open');
+}
+function closeModal() { overlay.classList.remove('open'); }
+ 
+// ── DRAG / PAN ────────────────────────────────────────────────────────────────
+wrap.addEventListener('mousedown', (e) => {
+  if (e.target.closest('.pin-group')) return;
+  isDragging = true;
+  lastX = e.clientX; lastY = e.clientY;
+  wrap.classList.add('dragging');
+});
+window.addEventListener('mousemove', (e) => {
+  if (!isDragging) return;
+  tx += e.clientX - lastX;
+  ty += e.clientY - lastY;
+  lastX = e.clientX; lastY = e.clientY;
+  applyTransform();
+});
+window.addEventListener('mouseup', () => {
+  isDragging = false;
+  wrap.classList.remove('dragging');
+});
+ 
+// touch
+wrap.addEventListener('touchstart', (e) => {
+  if (e.touches.length === 1) {
+    isDragging = true;
+    lastX = e.touches[0].clientX; lastY = e.touches[0].clientY;
+  }
+}, { passive: true });
+wrap.addEventListener('touchmove', (e) => {
+  if (!isDragging || e.touches.length !== 1) return;
+  tx += e.touches[0].clientX - lastX;
+  ty += e.touches[0].clientY - lastY;
+  lastX = e.touches[0].clientX; lastY = e.touches[0].clientY;
+  applyTransform();
+}, { passive: true });
+wrap.addEventListener('touchend', () => { isDragging = false; });
+ 
+// ── ZOOM ──────────────────────────────────────────────────────────────────────
+function zoom(dir) {
+  const factor = dir > 0 ? 1.2 : 0.83;
+  const cx = window.innerWidth / 2;
+  const cy = window.innerHeight / 2;
+  tx = cx - (cx - tx) * factor;
+  ty = cy - (cy - ty) * factor;
+  scale *= factor;
+  applyTransform();
+}
+document.getElementById('zoom-in').addEventListener('click',  () => zoom(1));
+document.getElementById('zoom-out').addEventListener('click', () => zoom(-1));
+ 
+wrap.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  zoom(e.deltaY < 0 ? 1 : -1);
+}, { passive: false });
+ 
+// ── PARTICLES ─────────────────────────────────────────────────────────────────
+const pCanvas = document.getElementById('particles');
+const ctx = pCanvas.getContext('2d');
+pCanvas.width = window.innerWidth;
+pCanvas.height = window.innerHeight;
+window.addEventListener('resize', () => {
+  pCanvas.width = window.innerWidth;
+  pCanvas.height = window.innerHeight;
+});
+ 
+const particles = Array.from({ length: 55 }, () => newParticle());
+function newParticle() {
+  return {
+    x: Math.random() * window.innerWidth,
+    y: Math.random() * window.innerHeight + window.innerHeight,
+    r: Math.random() * 1.8 + 0.4,
+    speed: Math.random() * 0.4 + 0.1,
+    opacity: Math.random() * 0.4 + 0.05,
+    drift: (Math.random() - 0.5) * 0.25,
+  };
+}
+function animParticles() {
+  ctx.clearRect(0, 0, pCanvas.width, pCanvas.height);
+  particles.forEach((p, i) => {
+    p.y -= p.speed;
+    p.x += p.drift;
+    if (p.y < -10) particles[i] = { ...newParticle(), y: window.innerHeight + 10 };
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(77,224,240,${p.opacity})`;
+    ctx.fill();
+  });
+  requestAnimationFrame(animParticles);
+}
+animParticles();
+</script>
+</body>
+</html>
